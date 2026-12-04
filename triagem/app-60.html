@@ -13296,7 +13296,7 @@ const LOGINS = {"estevam": {"s": "1xLWkYgC9LMLU0tbH05OUw==", "i": "3N5J64/aamc/I
 
 "use strict";
 /* ================= Triagem OS — núcleo ================= */
-const APP_V = 57;                       // versão da interface (sobe a cada publicação)
+const APP_V = 60;                       // versão da interface (sobe a cada publicação)
 const UPD_URL = "https://raw.githubusercontent.com/marquesestevam10-eng/confereos-dados/main/triagem/manifest.json";
 const RELEASES = "https://github.com/marquesestevam10-eng/Rastreador-OS/releases";
 const ESP = 0.03, DENS = 2.4, TON_M2 = ESP * DENS, CARGA = 6;   // 3 cm · 2,4 t/m³ → 0,072 t/m² · caminhão 6 t
@@ -13312,6 +13312,7 @@ const SERV = {
   "613274": { n: "Recomposição de lajota / paralelepípedo — LOG (via arterial)", cbuq: 0, tipo: "paralelo" },
   "613266": { n: "Recomposição de lajota / paralelepípedo — U.C. (via local)", cbuq: 0, tipo: "paralelo" },
   "613285": { n: "Recomposição de calçada — LOG (via local)", cbuq: 0, tipo: "calcada" },
+  "613202": { n: "Recomposição de calçada — U.C.", cbuq: 0, tipo: "calcada" },
   "513201": { n: "Reclamação de recomposição de pavimento (asfalto)", cbuq: 1, tipo: "asfalto" },
   "513202": { n: "Reclamação de recomposição de pavimento (asfalto) — 513202", cbuq: 1, tipo: "asfalto" },
 };
@@ -15032,10 +15033,10 @@ const COR = { triada: "#f2b705", programada: "#2a62a6", executada: "#23764a", ca
 function telaRota(m) {
   ROTA.data = ROTA.data || somaDias(isoDia(), 0);
   m.innerHTML = `
-  <div class="seg" style="margin-bottom:10px;font-size:13px;white-space:nowrap"><button data-modo="rota" class="${ROTA.modo === "rota" ? "on" : ""}">🚚 Rota</button><button data-modo="duas" class="${ROTA.modo === "duas" ? "on" : ""}">👥 2 equipes</button><button data-modo="sobra" class="${ROTA.modo === "sobra" ? "on" : ""}">♻️ Aproveitar</button><button data-modo="mapa" class="${ROTA.modo === "mapa" ? "on" : ""}">🗺️ Mapa</button></div>
+  <div class="seg" style="margin-bottom:10px;font-size:13px;white-space:nowrap"><button data-modo="rota" class="${ROTA.modo === "rota" ? "on" : ""}">🚚 Rota</button><button data-modo="duas" class="${ROTA.modo === "duas" ? "on" : ""}">👥 2 equipes</button><button data-modo="sobra" class="${ROTA.modo === "sobra" ? "on" : ""}">♻️ Aproveitar</button><button data-modo="mapa" class="${ROTA.modo === "mapa" ? "on" : ""}">🗺️ Mapa</button><button data-modo="calor" class="${ROTA.modo === "calor" ? "on" : ""}">🔥 Cargas</button></div>
   <div id="rbox"></div>`;
   $$("[data-modo]", m).forEach(b => b.onclick = () => { ROTA.modo = b.dataset.modo; render(); });
-  ROTA.modo === "mapa" ? mapaGeral($("#rbox", m)) : ROTA.modo === "sobra" ? sobraMassa($("#rbox", m)) : ROTA.modo === "duas" ? duasEquipes($("#rbox", m)) : rotaEquipe($("#rbox", m));
+  ROTA.modo === "calor" ? calorCargas($("#rbox", m)) : ROTA.modo === "mapa" ? mapaGeral($("#rbox", m)) : ROTA.modo === "sobra" ? sobraMassa($("#rbox", m)) : ROTA.modo === "duas" ? duasEquipes($("#rbox", m)) : rotaEquipe($("#rbox", m));
 }
 
 function novoMapa(el) {
@@ -15369,6 +15370,87 @@ function duasEquipes(box) {
     }
     if (pts.length) mp.fitBounds(pts, { padding: [40, 40], maxZoom: 16, animate: false });
   }, 60);
+}
+
+/* ================= 🔥 Mapa de calor + cargas de caminhão (interface 60, 04/12) =================
+   Mostra onde está a massa pendente (asfalto) e junta as OS próximas em "cargas" de até 6 t:
+   cada círculo = uma viagem do caminhão, com toneladas, nº de OS, horas de serviço e a lista das OS. */
+let CALOR = { cap: CARGA, raio: 2, prog: false, dia: false, ver: { calor: 1, cargas: 1, os: 0 }, eq: "", data: null, abre: null };
+const tempoSeq = seq => { let t = 0; seq.forEach((r, i) => { if (i) t += (r.tri.end?.bairro && r.tri.end.bairro === seq[i - 1].tri.end?.bairro) ? 5 : 15; t += 12 + 4 * r._c.area; }); return t; };
+const JORNADA = 9 * 60;   // 07:00–17:00 menos 1 h de almoço
+function montaCargas(rs, cap, raioKm, umDia) {
+  const resto = new Set(rs), out = [], R = raioKm * 1000;
+  const pos = r => [r.tri.lat, r.tri.lng];
+  while (resto.size) {
+    let seed = null, best = -1;
+    for (const r of resto) { let d = 0; for (const q of resto) if (distM(pos(r), pos(q)) <= 700) d += q._c.massa; if (d > best) { best = d; seed = r; } }
+    const cl = [seed]; resto.delete(seed); let soma = seed._c.massa, c = pos(seed);
+    while (soma < cap - 0.05) {
+      let nx = null, nd = Infinity;
+      for (const q of resto) { const d = distM(c, pos(q)); if (d <= R && distM(pos(seed), pos(q)) <= R && soma + q._c.massa <= cap + 0.05 && d < nd && (!umDia || tempoSeq(ordenar(cl.concat(q))) <= JORNADA)) { nd = d; nx = q; } }
+      if (!nx) break; cl.push(nx); resto.delete(nx); soma += nx._c.massa;
+      c = [cl.reduce((s, r) => s + r.tri.lat, 0) / cl.length, cl.reduce((s, r) => s + r.tri.lng, 0) / cl.length];
+    }
+    const seq = ordenar(cl), cr = cronograma(seq), min = tempoSeq(seq);
+    const raio = Math.max(80, ...cl.map(r => distM(c, pos(r)))) + 60;
+    const bairros = [...new Set(cl.map(r => setorDe(r.tri).replace(/^Aracaju · /, "")))];
+    out.push({ seq, cr, soma, area: cl.reduce((s, r) => s + r._c.area, 0), c, raio, min, dias: Math.max(1, Math.ceil(min / JORNADA)), bairros });
+  }
+  return out.sort((a, b) => b.soma - a.soma);
+}
+function calorCargas(box) {
+  CALOR.data = CALOR.data || isoDia();
+  const cand = pendAsfalto().filter(r => CALOR.prog || r._st === "triada");
+  const cargas = montaCargas(cand, CALOR.cap, CALOR.raio, CALOR.dia);
+  const corC = k => k.soma >= CALOR.cap * 0.9 ? "#16a34a" : k.soma >= CALOR.cap * 0.5 ? "#f59e0b" : "#94a3b8";
+  const hm = m => { m = Math.round(m); return `${Math.floor(m / 60)}h${pad(m % 60)}`; }, dd = k => k.dias > 1 ? ` (≈ ${k.dias} dias)` : "";
+  const cheias = cargas.filter(k => k.soma >= CALOR.cap * 0.9).length, tot = cand.reduce((s, r) => s + r._c.massa, 0);
+  const chip = (k, v, t) => `<button class="btn sm ${CALOR[k] == v ? "y" : ""}" style="flex:none" data-cal="${k}" data-v="${v}">${t}</button>`;
+  box.innerHTML = `<div class="card"><h2>🔥 Onde está a massa · cargas de ${nf(CALOR.cap, 0)} t</h2>
+   <div class="small muted" style="margin-bottom:6px"><b>${cand.length}</b> OS de asfalto pendentes · <b>${nf(tot)} t</b> · <b>${cargas.length}</b> viagens (${cheias} cheias ≥ ${nf(CALOR.cap * 0.9, 1)} t)</div>
+   <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${chip("cap", 6, "🚚 6 t")}${chip("cap", 5, "5 t")}${chip("cap", 4, "4 t")} &nbsp; ${chip("raio", 1, "📍 até 1 km")}${chip("raio", 2, "2 km")}${chip("raio", 4, "4 km")}</div>
+   <div class="legend"><label><input type="checkbox" data-cv="calor" ${CALOR.ver.calor ? "checked" : ""}> 🔥 Calor</label><label><input type="checkbox" data-cv="cargas" ${CALOR.ver.cargas ? "checked" : ""}> ⭕ Cargas</label><label><input type="checkbox" data-cv="os" ${CALOR.ver.os ? "checked" : ""}> 📍 OS</label><label><input type="checkbox" id="cprog" ${CALOR.prog ? "checked" : ""}> + programadas</label><label><input type="checkbox" id="cdia" ${CALOR.dia ? "checked" : ""}> ⏱ caber em 1 dia</label></div></div>
+  <div id="map"></div>
+  <div class="card"><h2>🚚 Viagens sugeridas <span class="r">${cargas.length}</span></h2>
+   <div class="small muted" style="margin-bottom:6px">🟢 carga cheia · 🟡 meia carga · ⚪ pouca massa — toque para ver no mapa. Tempo: 12 min + 4 min/m² por OS, 5/15 min de deslocamento e almoço.</div>
+   ${cargas.map((k, i) => `<div class="achado" data-ck="${i}" style="display:block;border-left:6px solid ${corC(k)}">
+     <div style="display:flex;gap:8px;align-items:baseline"><b style="flex:1">Viagem ${i + 1} · ${esc(k.bairros.slice(0, 3).join(", "))}${k.bairros.length > 3 ? "…" : ""}</b><b class="mono" style="color:${corC(k)}">${nf(k.soma)} t</b></div>
+     <div class="small"><b>${k.seq.length} OS</b> · ${nf(k.area)} m² · ⏱ ${hm(k.min)} de serviço${dd(k)}${k.soma > CALOR.cap + 0.05 ? ' · <b style="color:#d32f2f">⚠ OS sozinha passa de uma carga</b>' : ""}</div>
+     ${CALOR.abre === i ? `<div class="small mono" style="margin:6px 0;line-height:1.6">${k.cr.map((x, j) => `${letra(j)}. OS ${esc(x.r.os)} · ${nf(x.r._c.massa)} t · ${x.ini}–${x.fim} · ${esc(x.r.tri.end?.rua || "")}`).join("<br>")}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-cgm="${i}">🧭 Maps</button><button class="btn sm" data-czap="${i}">📤 WhatsApp</button><input id="ceq" placeholder="equipe" value="${esc(CALOR.eq)}" style="width:80px"><input id="cdt" type="date" value="${CALOR.data}" style="width:140px"><button class="btn sm y" data-cprg="${i}">📅 Programar</button></div>` : `<div class="small muted">OS ${k.seq.slice(0, 12).map(r => esc(r.os)).join(", ")}${k.seq.length > 12 ? "…" : ""}</div>`}
+   </div>`).join("") || '<div class="muted small">Nada de asfalto pendente com ponto no mapa.</div>'}</div>`;
+  $$("[data-cal]", box).forEach(b => b.onclick = () => { CALOR[b.dataset.cal] = +b.dataset.v; CALOR.abre = null; render(); });
+  $$("[data-cv]", box).forEach(c => c.onchange = () => { CALOR.ver[c.dataset.cv] = c.checked ? 1 : 0; desenha(); });
+  $("#cprog", box).onchange = e => { CALOR.prog = e.target.checked; CALOR.abre = null; render(); };
+  $("#cdia", box).onchange = e => { CALOR.dia = e.target.checked; CALOR.abre = null; render(); };
+  $$("[data-ck]", box).forEach(el => el.onclick = e => { if (e.target.closest("button,input")) return; const i = +el.dataset.ck; CALOR.abre = CALOR.abre === i ? null : i; render(); });
+  const pega = i => cargas[+i];
+  $$("[data-cgm]", box).forEach(b => b.onclick = () => { const k = pega(b.dataset.cgm), p = r => `${r.tri.lat},${r.tri.lng}`, pts = k.seq.slice(0, 10); location.href = `https://www.google.com/maps/dir/?api=1&destination=${p(pts[pts.length - 1])}${pts.length > 1 ? "&waypoints=" + encodeURIComponent(pts.slice(0, -1).map(p).join("|")) : ""}&travelmode=driving`; });
+  $$("[data-czap]", box).forEach(b => b.onclick = () => { const k = pega(b.dataset.czap); compartilhar(`🚚 Viagem — ${nf(k.soma)} t · ${k.seq.length} OS · ⏱ ${hm(k.min)}${dd(k)}\n${k.bairros.join(", ")}\n\n` + k.cr.map((x, j) => `${letra(j)}. OS ${x.r.os} — ${endTxt(x.r.tri.end)} — ${nf(x.r._c.area)} m² · ${nf(x.r._c.massa)} t · ${x.ini}\n   🧭 ${navUrl(x.r.tri.lat, x.r.tri.lng)}`).join("\n")); });
+  $$("[data-cprg]", box).forEach(b => b.onclick = async () => {
+    const k = pega(b.dataset.cprg), eq = ($("#ceq", box).value || "").trim(), dt = $("#cdt", box).value || isoDia(); CALOR.eq = eq; CALOR.data = dt;
+    if (!eq) return aviso("⚠ Digite o número da equipe");
+    if (!confirm(`Programar ${k.seq.length} OS (${nf(k.soma)} t) para a equipe ${eq} em ${brDia(dt)}?`)) return;
+    await lembrarEquipe(eq);
+    for (let j = 0; j < k.seq.length; j++) { const r = k.seq[j]; r.prog = { equipe: eq, data: dt, ordem: j + 1, obs: "viagem do mapa de cargas", por: EU.id, em: Date.now(), upd: Date.now() }; await salvarOS(r, "programada", `mapa de cargas · equipe ${eq}`); }
+    aviso(`✅ ${k.seq.length} OS programadas para a equipe ${esc(eq)} em ${brDia(dt)}`); CALOR.abre = null; render();
+  });
+  const mp = novoMapa($("#map", box)); if (!mp) return;
+  let camada = L.layerGroup().addTo(mp);
+  function desenha() {
+    camada.clearLayers(); const pts = [];
+    if (CALOR.ver.calor) cand.forEach(r => { const f = Math.min(1, r._c.massa / 1.5); [[420, 0.05], [240, 0.09], [110, 0.14]].forEach(([rad, op]) => L.circle([r.tri.lat, r.tri.lng], { radius: rad * (0.6 + f * 0.6), stroke: false, fillColor: f > 0.6 ? "#dc2626" : "#f97316", fillOpacity: op + f * 0.06, interactive: false }).addTo(camada)); });
+    if (CALOR.ver.cargas) cargas.forEach((k, i) => {
+      const cor = corC(k);
+      L.circle(k.c, { radius: k.raio, color: cor, weight: CALOR.abre === i ? 5 : 3, fillColor: cor, fillOpacity: CALOR.abre === i ? 0.18 : 0.06, dashArray: k.soma >= CALOR.cap * 0.9 ? null : "6 6" }).addTo(camada).on("click", () => { CALOR.abre = i; render(); });
+      L.marker(k.c, { icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div style="display:inline-block;width:max-content;transform:translate(-50%,-50%);white-space:nowrap;background:${cor};color:#fff;font:800 ${k.soma >= CALOR.cap * 0.5 ? 12 : 10}px var(--mono);padding:2px 6px;border-radius:9px;box-shadow:0 2px 6px rgba(0,0,0,.35);border:2px solid #fff">${CALOR.abre === i ? `${i + 1} · ${nf(k.soma, 1)} t · ${k.seq.length} OS · ${hm(k.min)}${k.dias > 1 ? " · " + k.dias + "d" : ""}` : k.soma >= CALOR.cap * 0.5 ? `${nf(k.soma, 1)} t · ${k.seq.length} OS` : `${nf(k.soma, 1)} t`}</div>` }) }).addTo(camada).on("click", () => { CALOR.abre = i; render(); });
+      pts.push(k.c);
+    });
+    if (CALOR.ver.os || CALOR.abre != null) (CALOR.abre != null ? cargas[CALOR.abre].seq : cand).forEach((r, j) => { L.marker([r.tri.lat, r.tri.lng], { icon: CALOR.abre != null ? pinLetra(TOA, letra(j)) : pinIcon("#f2b705", r.os) }).addTo(camada).on("click", () => abrirOS(r.id)); });
+    if (CALOR.abre != null) { const k = cargas[CALOR.abre]; L.polyline(k.seq.map(r => [r.tri.lat, r.tri.lng]), { color: "#2a62a6", weight: 3 }).addTo(camada); mp.fitBounds(k.seq.map(r => [r.tri.lat, r.tri.lng]), { padding: [50, 50], maxZoom: 17, animate: false }); }
+    else if (pts.length) mp.fitBounds(cand.map(r => [r.tri.lat, r.tri.lng]), { padding: [30, 30], maxZoom: 15, animate: false });
+  }
+  setTimeout(() => { if (mp !== _map) return; mp.invalidateSize(); desenha(); }, 60);
 }
 
 /* ================= Baixa por arquivo (interface 46) =================
@@ -16108,8 +16190,10 @@ async function checarAtualizacao(manual) {
       } else msg("Há versão nova " + m.app.v);
     } else msg(`✅ Você já está na versão mais nova (interface ${APP_V})`);
     const apk = ANDROID && window.Android.apkVersion ? window.Android.apkVersion() : 0;
-    if (m.apk && apk && m.apk.v > apk && !$(".apkbar")) {
-      const d = document.createElement("div"); d.className = "card apkbar"; d.innerHTML = `<b>📲 Nova versão do aplicativo</b><div class="small">${esc(m.apk.nota || "Precisa instalar de novo só desta vez.")}</div><a class="btn y w" style="margin-top:8px" href="${esc(m.apk.url || RELEASES)}">Baixar</a>`;
+    let adiou = 0; try { adiou = +localStorage.getItem("apkAdiado" + m.apk?.v) || 0; } catch (e) {}
+    if (m.apk && apk && m.apk.v > apk && !$(".apkbar") && (manual || Date.now() - adiou > 7 * 864e5)) {
+      const d = document.createElement("div"); d.className = "card apkbar"; d.innerHTML = `<b>📲 Nova versão do aplicativo</b><div class="small">${esc(m.apk.nota || "Precisa instalar de novo só desta vez.")}</div><a class="btn y w" style="margin-top:8px" href="${esc(m.apk.url || RELEASES)}">Baixar</a><button class="btn sm w" style="margin-top:6px" id="apkdep">Agora não (esconder por 7 dias)</button>`;
+      d.querySelector("#apkdep").onclick = () => { try { localStorage.setItem("apkAdiado" + m.apk.v, Date.now()); } catch (e) {} d.remove(); };
       $("#main").prepend(d);
     }
   } catch (e) { msg("Não consegui procurar atualização: " + (e.message || "sem internet")); }
