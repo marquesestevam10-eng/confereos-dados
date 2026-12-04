@@ -1,6 +1,6 @@
 /* Cadastro de Redes — site. Serve o app (pasta app/) direto do repositório PRIVADO triagemos-dados,
    com a chave aberta pela senha do login. Nada do cadastro fica público no GitHub Pages. */
-const VERSAO = "cad-1";                       // subir quando mudar arquivos de dados (cadastro/www)
+const VERSAO = "cad-2";                       // subir quando mudar arquivos de dados (cadastro/www)
 const REPO = "marquesestevam10-eng/triagemos-dados";
 const TIPOS = { html: "text/html; charset=utf-8", js: "text/javascript", json: "application/json", txt: "text/plain; charset=utf-8", jpg: "image/jpeg", png: "image/png", mp4: "video/mp4", pdf: "application/pdf" };
 let TOK = null;
