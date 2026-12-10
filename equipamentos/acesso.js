@@ -1,0 +1,2 @@
+/* gerado por ferramentas/web/acesso.py — sem o código de acesso não abre */
+const ACESSO = {"s": "jphF4fWkYHZZqWO/+sVOeg==", "i": "wqvArPHg1Eaju0km", "n": 310000, "c": "fI8Ru27y38SW2xQoVg58rRSMsXcjtkmNz4n94FrH7l9aOWMj351VmSXH+wlayZEIr9BkNZrsoAjU8H4KnYSUzHljAR7kJJA7wwfkn2VxxVjtQ/8zrtWY0vShPX2gcI0wkOeDNSX4XrHhOdr6Pb4qSx1ihNMbUZRM7aV8BtTuw3nnTPgmXKRHC7WGP3hSKkVi3EXPHDUU3szGX5wo7UKLNYeUayAjpTRZyzZplQKlSdwVa4s7EZjXBQ=="};

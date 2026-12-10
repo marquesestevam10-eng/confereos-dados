@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b2545">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icone.png">
+<link rel="apple-touch-icon" href="icone.png">
+<title>Equipamentos Play — Entrar</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#0b2545,#13315c);color:#10202e;font:16px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .bx{width:min(92vw,390px);background:#fff;border-radius:20px;padding:26px 22px;box-shadow:0 20px 50px #0006;border-top:6px solid #e0a526}
+  .tp{display:flex;gap:14px;align-items:center;margin-bottom:14px}.tp img{width:64px;height:64px;border-radius:16px}
+  h1{margin:0;font-size:22px;color:#0b2545}.sb{font-size:12px;color:#b7791f;font-weight:800;letter-spacing:.3px}
+  p{margin:6px 0 14px;color:#5d6d7c;font-size:14px;line-height:1.4}
+  label{display:block;font-size:13px;font-weight:700;color:#0b2545;margin:12px 0 6px}
+  input{width:100%;box-sizing:border-box;padding:14px;font-size:20px;letter-spacing:2px;text-align:center;border-radius:12px;border:2px solid #cfd8e3;text-transform:lowercase}
+  input:focus{outline:none;border-color:#e0a526}
+  button{width:100%;margin-top:16px;padding:15px;border:0;border-radius:12px;background:#e0a526;color:#0b2545;font-size:17px;font-weight:800}
+  button:disabled{opacity:.6}.er{color:#b91c1c;font-size:14px;min-height:18px;margin-top:10px;font-weight:600}
+  .rod{margin-top:16px;font-size:12px;color:#8a99a8;text-align:center}
+</style>
+<script src="acesso.js"></script>
+</head>
+<body>
+<form class="bx" id="f">
+  <div class="tp"><img src="icone.png" alt=""><div><h1>Equipamentos Play</h1><div class="sb">IGUÁ · OPERACIONAL OPEX · REGIONAL METROPOLITANA</div></div></div>
+  <p>Entrada e saída de equipamentos pelo navegador.<br>Digite o <b>código de acesso</b> que a gestão passou (só na primeira vez neste celular). Depois você escolhe seu nome e cria a sua senha de 4 números.</p>
+  <label for="cd">Código de acesso</label>
+  <input id="cd" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx" required>
+  <button id="ok" type="submit">Entrar</button>
+  <div class="er" id="er"></div>
+  <div class="rod">Elaborado por Estevam Marques</div>
+</form>
+<script>
+const b64u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+async function abrir(cod) {
+  try {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(cod.replace(/[^a-z0-9]/gi, "").toLowerCase()), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64u8(ACESSO.s), iterations: ACESSO.n, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64u8(ACESSO.i) }, key, b64u8(ACESSO.c))));
+  } catch (e) { return null; }
+}
+async function sw() {
+  if (!("serviceWorker" in navigator) || !window.crypto || !crypto.subtle) throw new Error("Este navegador não serve. Use o Chrome atualizado.");
+  await navigator.serviceWorker.register("sw.js");
+  return (await navigator.serviceWorker.ready).active;
+}
+const er = document.getElementById("er");
+async function entrar(cfg) {
+  try {
+    const a = await sw(); a.postMessage({ tok: cfg.token });
+    localStorage.setItem("ferCfgSite", JSON.stringify(cfg));
+    await new Promise(r => setTimeout(r, 300));
+    location.replace("app/");
+  } catch (e) { er.textContent = e.message || String(e); }
+}
+if (/sair=1/.test(location.search)) { localStorage.removeItem("ferCfgSite"); localStorage.removeItem("ferPerfil"); sw().then(a => a && a.postMessage({ tok: null })).catch(() => {}); history.replaceState(null, "", location.pathname); }
+else { try { const c = JSON.parse(localStorage.getItem("ferCfgSite") || "null"); if (c && c.token) entrar(c); } catch (e) {} }
+document.getElementById("f").onsubmit = async ev => {
+  ev.preventDefault(); er.textContent = "";
+  const b = document.getElementById("ok"); b.disabled = true; b.textContent = "Abrindo…";
+  const cfg = await abrir(document.getElementById("cd").value);
+  if (!cfg) { er.textContent = "Código de acesso errado. Peça à gestão."; b.disabled = false; b.textContent = "Entrar"; return; }
+  await entrar(cfg);
+};
+</script>
+</body>
+</html>
