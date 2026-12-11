@@ -1,14 +1,14 @@
 {
  "app": {
-  "v": 60,
+  "v": 61,
   "url": "https://raw.githubusercontent.com/marquesestevam10-eng/confereos-dados/main/triagem/app.html",
-  "url_v": "https://raw.githubusercontent.com/marquesestevam10-eng/confereos-dados/main/triagem/app-60.html"
+  "url_v": "https://raw.githubusercontent.com/marquesestevam10-eng/confereos-dados/main/triagem/app-61.html"
  },
  "apk": {
   "v": 9,
   "url": "https://github.com/marquesestevam10-eng/Rastreador-OS/releases",
   "nota": "Instale a versão nova do Triagem OS"
  },
- "nota": "🔥 Cargas: mapa de calor da massa pendente e viagens de até 6 t (OS, toneladas, horas, programar, WhatsApp)",
- "data": "04/12/2026"
+ "nota": "Cargas: número de todas as OS da viagem",
+ "data": "11/12/2026"
 }
