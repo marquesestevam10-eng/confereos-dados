@@ -1,6 +1,6 @@
 /* Equipamentos Play — site. Serve o app (pasta app/) direto do repositório PRIVADO triagemos-dados,
    com a chave aberta pelo código de acesso. Nada do app fica público no GitHub Pages. */
-const VERSAO = "eqp-1";
+const VERSAO = "eqp-2";
 const REPO = "marquesestevam10-eng/triagemos-dados";
 let TOK = null;
 self.addEventListener("install", () => self.skipWaiting());
