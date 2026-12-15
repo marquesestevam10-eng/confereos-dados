@@ -10,7 +10,11 @@ COD=$(pergunta "1/4 Código de instalação (o Claude passou): ")
 curl -fsSL $URL/chave.enc -o /tmp/chave.enc
 GH=$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -md sha256 -a -A -in /tmp/chave.enc -pass pass:"$COD" 2>/dev/null) || { echo "❌ Código errado."; exit 1; }
 MT=$(pergunta "2/4 Token permanente da Meta (System user → Generate token): ")
-PID=$(pergunta "3/4 Phone number ID (WhatsApp → API Setup): ")
+MT=$(echo "$MT" | tr -d "[:space:]")
+[ ${#MT} -gt 50 ] || { echo "❌ Token curto demais — cole o token inteiro (começa com EAA)."; exit 1; }
+PID=$(pergunta "3/4 Phone number ID (WhatsApp → API Setup) — só Enter = número de teste 1486753324523864: ")
+PID=${PID:-1486753324523864}
+PID=$(echo "$PID" | tr -dc 0-9)
 SEC=$(pergunta "4/4 App secret (App settings → Basic) — ou só Enter para pular: ")
 echo; echo "⏳ Instalando (uns 10 minutos)…"
 export DEBIAN_FRONTEND=noninteractive
